@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" id="vp" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" id="tc" content="#ECF0F2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="교육국">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>교육국</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
+<link rel="icon" href="icons/edu-64.png">
+<link rel="apple-touch-icon" href="icons/edu-180.png">
+<style>
+/* 교육국 학생관리 — Apps Script 화면을 이 페이지 안에 띄워서 위쪽 「Google Apps Script 사용자가 만든 앱」 경고 띠 없이 보여 줌.
+   웹앱 주소(배포 ID)는 # 뒤에만 있어서 GitHub로 전달되지 않고, 이 저장소에도 들어 있지 않음. */
+html,body{margin:0;height:100%;background:#ECF0F2;overflow:hidden}
+html.dark,html.dark body{background:#0E1A22}
+#app{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:transparent;opacity:0;transition:opacity .15s ease}
+#app.on{opacity:1}
+#splash{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;background:#ECF0F2;transition:opacity .35s ease;z-index:2;
+  font-family:'Pretendard Variable',Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;color:#1F2A37;-webkit-font-smoothing:antialiased;word-break:keep-all;text-align:center;padding:24px}
+html.dark #splash{background:#0E1A22;color:#fff}
+#splash.off,#splash.wait{opacity:0;pointer-events:none}
+#splash.wait{transition:none}
+#splash img{width:min(240px,60vw);height:auto}
+html.dark #splash img{filter:brightness(0) invert(1);opacity:.9}
+#splash .t{font-size:22px;font-weight:700;letter-spacing:-.01em;color:#0E6E68;margin-top:-6px}
+html.dark #splash .t{color:#7FD6CE}
+.bar{width:120px;height:3px;border-radius:3px;background:rgba(14,110,104,.12);overflow:hidden;position:relative}
+.bar:after{content:'';position:absolute;inset:0;width:40%;background:linear-gradient(90deg,transparent,#0E8F86,transparent);animation:mv 1.2s ease-in-out infinite}
+@keyframes mv{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+.msg{font-size:15px;line-height:1.6;max-width:380px;color:#5F6B7A}
+html.dark .msg{color:rgba(255,255,255,.7)}
+.msg b{color:#1F2A37}
+html.dark .msg b{color:#fff}
+</style>
+</head>
+<body>
+<div id="splash" class="wait"><img src="logo.svg" alt="나성순복음교회"><div class="t">교육국</div><div class="bar" id="bar"></div><div class="msg" id="msg"></div></div>
+<iframe id="app" title="교육국" allow="camera; clipboard-read; clipboard-write; web-share; fullscreen; screen-wake-lock" allowfullscreen referrerpolicy="no-referrer"></iframe>
+<script>
+(function () {
+  var frame = document.getElementById('app'), splash = document.getElementById('splash');
+  var STORE = 'edu.exec';
+  // 체크인 · 스크린 · 대시보드: 어두운 배경 + 태블릿에서 확대 · 축소 잠금 (화면 쪽과 같게)
+  var DARK = { ciboard: 1, dash: 1 }, LOCK = { checkin: 1, ciboard: 1, dash: 1 };
+  function params() {
+    // 「#x=…&page=…」 · 「#x=…?page=…」 · 「?x=…」 모두 읽음 (? 가 섞여도 읽음, 뒤에 나온 값이 이김)
+    var h = (location.hash.replace(/^#/, '') || location.search.replace(/^\?/, '')).replace(/\?/g, '&');
+    var o = {};
+    h.split('&').forEach(function (kv) { if (!kv) return; var i = kv.indexOf('='); var k = decodeURIComponent(i < 0 ? kv : kv.slice(0, i)); o[k] = i < 0 ? '' : decodeURIComponent(kv.slice(i + 1).replace(/\+/g, ' ')); });
+    return o;
+  }
+  var seq = 0, ready = false;
+  function reveal() { if (ready) return; ready = true; frame.classList.add('on'); splash.classList.add('off'); }
+  function look(page) {
+    var dark = !!DARK[page];
+    document.documentElement.classList.toggle('dark', dark);
+    document.getElementById('tc').setAttribute('content', dark ? '#0E1A22' : '#ECF0F2');
+    document.getElementById('vp').setAttribute('content', LOCK[page]
+      ? 'width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'
+      : 'width=device-width, initial-scale=1, viewport-fit=cover');
+  }
+  function show() {
+    var p = params();
+    var x = /^[\w-]{20,120}$/.test(p.x || '') ? p.x : '';
+    try { if (x) localStorage.setItem(STORE, x); else x = localStorage.getItem(STORE) || ''; } catch (e) { /* 저장 안 됨 */ }
+    look(String(p.page || '').toLowerCase());
+    if (!x) {
+      splash.classList.remove('wait', 'off');
+      document.getElementById('bar').style.display = 'none';
+      document.getElementById('msg').innerHTML = '<b>주소가 필요합니다</b><br>교육국 관리 화면이나 스프레드시트에서 받은 링크로 열어 주세요.';
+      return;
+    }
+    var q = [];
+    Object.keys(p).forEach(function (k) { if (k !== 'x' && p[k] !== '') q.push(encodeURIComponent(k) + '=' + encodeURIComponent(p[k])); });
+    var src = 'https://script.google.com/macros/s/' + x + '/exec' + (q.length ? '?' + q.join('&') : '');
+    if (frame.getAttribute('src') === src) return;
+    // 로딩 화면은 바로 띄우지 않음 — 0.8초 안에 열리면 로딩 화면 없이 바로 보임
+    var gen = ++seq; ready = false;
+    splash.classList.remove('off'); splash.classList.add('wait'); frame.classList.remove('on');
+    document.getElementById('msg').textContent = '';
+    setTimeout(function () { if (gen === seq && !ready) splash.classList.remove('wait'); }, 800);
+    frame.onload = function () { setTimeout(reveal, 1500); };   // 알림이 안 와도 늦지 않게
+    frame.src = src;
+    setTimeout(function () { if (gen === seq && !ready) document.getElementById('msg').textContent = '불러오는 중… 인터넷 연결을 확인해 주세요.'; }, 12000);
+  }
+  // 교육국 화면이 「다 그려졌어요」라고 알려 주면 바로 보여 줌
+  addEventListener('message', function (e) {
+    if (e.data && e.data.eduapp === 'ready' && /(^|\.)googleusercontent\.com$|^script\.google\.com$/.test(String(e.origin).replace(/^https:\/\//, ''))) reveal();
+  });
+  addEventListener('hashchange', show);
+  show();
+})();
+</script>
+</body>
+</html>
